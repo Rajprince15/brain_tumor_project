@@ -1,224 +1,102 @@
-# 🧠 Brain Tumor Detection AI
+# Brain Tumor Detection
 
-![Image](https://github.com/user-attachments/assets/4df2d055-eaaf-422f-a6fd-0a2312d8fd33)
+An MRI-image research web application using EfficientNet-B3 classification, YOLO detection and Grad-CAM explanations, with a React/TypeScript interface and Flask inference API.
 
-![Brain Tumor Detection]([Brain-tumor-classification-ai
+## Repository status
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/) 
-[![Flask](https://img.shields.io/badge/Flask-Web%20Framework-green.svg)](https://flask.palletsprojects.com/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-red.svg)](https://pytorch.org/)
-[![React](https://img.shields.io/badge/React-18.3.1-blue.svg)](https://reactjs.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-18.0.0-green.svg)](https://nodejs.org/)
-[![Express](https://img.shields.io/badge/Express.js-4.18.2-lightgrey.svg)](https://expressjs.com/)
-[![Vite](https://img.shields.io/badge/Vite-5.4.2-purple.svg)](https://vitejs.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.5.3-blue.svg)](https://www.typescriptlang.org/)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4.1-teal.svg)](https://tailwindcss.com/)
-[![ESLint](https://img.shields.io/badge/ESLint-9.9.1-purple.svg)](https://eslint.org/)
-[![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](https://opensource.org/licenses/MIT)
-[![Contributors](https://img.shields.io/github/contributors/yourusername/brain-tumor-ai)](#)
+This repository is a public source snapshot. The portfolio also describes a newer local version with additional classification-confidence fields and rejection checks. Those later checks are **not present in this repository's inspected `src/components/app.py`**. The diagram below describes this published version.
 
----
+## What it does
 
-## 📌Project Overview 🏥
+- Four classifier labels: glioma, meningioma, pituitary and no tumour.
+- Separate YOLO detection and classifier-based Grad-CAM overlays.
+- Image upload, returned visualizations and client-side report review.
 
-This project aims to classify **brain tumors** into four categories using deep learning. A DenseNet model was trained on a preprocessed and augmented dataset, achieving 99.65% test accuracy. Additionally, a web application was developed where users can upload MRI scans and receive an automated diagnosis report.
+## How it works
 
-💡 **Built With:** Flask, PyTorch, OpenCV, React, Vite, Node.js, Express, Zustand, Tailwind, JavaScript, HTML, CSS
+1. **Upload.** The diagnosis screen sends an image to the Flask prediction endpoint. The classifier converts it to three-channel grayscale, resizes to 256 × 256 and applies normalization.
+2. **Compare signals.** EfficientNet-B3 produces the class label. A separate YOLO pass produces detections, and Grad-CAM visualizes classifier activations. In this published snapshot, the response confidence field comes from YOLO; it is not a calibrated classifier probability.
+3. **Review.** The API returns label, confidence fields and encoded visualizations. The UI adds a report to its local state and navigates to the reports view.
 
-📚 **Dataset Description**
-The dataset consists of JPG MRI images organized into four tumor types:
-- 🧠 **Glioma** (Aggressive brain tumor)
-- 🏥 **Meningioma** (Brain membrane tumor)
-- 🩸 **Pituitary** (Hormonal gland tumor)
-- 🏞️ **No Tumor (Healthy)**
+## Architecture
 
----
+Both models consume the uploaded image. Grad-CAM explains the classifier; YOLO supplies a separate detection signal. The report store is browser memory, not a patient-record database.
 
-Training Data: Used 90% for training and 10% for validation.
-Testing Data: A separate testing folder was kept for final evaluation.
-
-🚀 **Key Benefits:**
-- ✅ **High-accuracy AI detection** with an intuitive UI.
-- 📑 **Automated medical report generation** with risk levels.
-- 🎨 **Interactive dashboard** for MRI scan visualization.
-
----
-
-## ✨ Features 💡
-- 🏥 **AI-powered tumor detection** from MRI scans.
-- 📄 **Structured PDF medical reports** with heatmaps.
-- 🌐 **User-friendly Web Dashboard** with interactive results.
-- 🖼️ **Supports multiple image formats** (JPG, PNG, DICOM, NIfTI).
-- 🔄 **Automated report generation** & secure cloud storage.
-- 📡 **Cloud-based deployment** for seamless scaling.
-
-### 📂 Workflows
-
-A Flask-based website was created where users can:
-1. ↑ **Upload MRI Scans** (JPG format) 🖼️
-2. 👤 **Enter Patient Details** 
-3. 🔍 **AI-Based Diagnosis & Tumor Type Prediction** 
-4. 📄 **Download Report for Medical Reference**
-
----
-
----
-
-
-### 📂 Dataset Structure:
-```
-/training
- ├── 🧠 glioma
- ├── 🏥 meningioma
- ├── 🩸 pituitary
- ├── 🏞️ notumour
-/testing
- ├── 🧠 glioma
- ├── 🏥 meningioma
- ├── 🩸 pituitary
- ├── 🏞️ notumour
+```mermaid
+flowchart TD
+  ui["React / TypeScript<br/>MRI image upload<br/>POST /predict"]
+  api["Flask inference endpoint<br/>Decode uploaded image bytes<br/>Coordinate model execution"]
+  classifier["EfficientNet-B3<br/>Grayscale → 3 channels · resize<br/>Normalize → four class scores"]
+  detector["YOLO detection<br/>Independent image inference<br/>Detection confidence + annotations"]
+  cam["Grad-CAM<br/>Classifier feature gradients<br/>Activation overlay"]
+  gate["Response assembly<br/>Class label · YOLO confidence<br/>Base64 visualizations"]
+  report["Browser report workflow<br/>Zustand in-memory reports<br/>Result and overlay review"]
+  ui --> api
+  api --> classifier
+  api --> detector
+  classifier --> cam
+  classifier --> gate
+  detector --> gate
+  cam --> report
+  gate --> report
 ```
 
+Solid arrows are implemented call/data paths; dashed arrows represent optional integrations. Responses return to callers. This is a component overview rather than an exhaustive endpoint inventory.
 
+### Connections
 
----
+- **React / TypeScript → Flask inference endpoint:** Uploads image bytes.
+- **Flask inference endpoint → EfficientNet-B3:** Runs preprocessed image classification.
+- **Flask inference endpoint → YOLO detection:** Runs separate detection on the uploaded image.
+- **EfficientNet-B3 → Grad-CAM:** Uses the predicted-class gradients.
+- **EfficientNet-B3 → Response assembly:** Passes the classifier label.
+- **YOLO detection → Response assembly:** Passes detection confidence and annotation.
+- **Grad-CAM → Browser report workflow:** Returns the explanation image in the API response.
+- **Response assembly → Browser report workflow:** Returns prediction and report fields.
 
-## 🛠️ Installation 🖥️
-### 1️⃣ Clone the Repository 🛎️
+## Engineering choices
+
+Classification, object detection and activation visualization remain distinct stages. The browser receives the model label and encoded images through one Flask response.
+
+## Setup and runtime requirements
+
+### Frontend
+
 ```bash
-git clone ...
-cd brain-tumor-ai
+git clone https://github.com/Rajprince15/brain_tumor_project.git
+cd brain_tumor_project
+npm install
+npm run dev
 ```
-### 2️⃣ Create a Virtual Environment & Install Dependencies ⚙️
+
+### Inference service
+
+Create a Python virtual environment and install a compatible set of Flask, flask-cors, PyTorch, torchvision, Pillow, NumPy, OpenCV and ultralytics. This snapshot has no pinned backend requirements file, so there is no verified one-command Python environment reproduction.
+
+Place the compatible `best_model.pth` and `best.pt` files in the model directory configured near the top of `src/components/app.py`. The model checkpoint architecture and class order must match the code. Do not substitute a random checkpoint.
+
 ```bash
-python -m venv venv
-source venv/bin/activate  # On Windows use `venv\Scripts\activate`
-pip install -r requirements.txt
-```
-### 3️⃣ Download Pretrained AI Model 🧠
-```bash
-wget https://yourmodelstorage.com/brain_tumor_model.h5 -O models/brain_tumor_model.h5
-```
-### 4️⃣ Run the Application 🚦
+python src/components/app.py
 ```
 
-1️⃣ Install dependencies:
-bash
-CopyEdit
-pip install torch torchvision flask opencv-python
+The Flask development service listens on port 8080; `src/components/Diagnose.tsx` posts images to `http://localhost:8080/predict`. Use the URL printed by Vite for the frontend. CUDA is used when available, otherwise CPU.
 
-3️⃣ Run the web application:
-bash
-python app.py
+Frontend checks: `npm run build` and `npm run lint`. A complete inference check additionally requires the exact model weights and an appropriate non-sensitive test image.
 
-4️⃣ Access the app at http://localhost:5000.
-```
-### 5️⃣ Open in Browser 🌍
-```
-http://127.0.0.1:5000/
-```
+## Limits and validation
 
----
+Research prototype, not clinically validated. The repository does not establish clinical accuracy, DICOM/NIfTI support, durable patient storage or regulatory compliance. Model weights are external runtime prerequisites. Report state is browser-local and should not be treated as a patient-record system.
 
-## 🏗️ Tech Stack ⚙️
-### **Frameworks & Libraries**
-- 🚀 Flask (Backend Web Framework)
-- ⚡ FastAPI (Alternative API framework)
-- 🎨 React.js (Frontend UI)
-- 🔥 Vite (Build Tool)
-- 🌍 Node.js & Express (Backend API)
-- 🔄 Zustand (State Management)
+This documentation records inspected implementation, not a fresh end-to-end execution of the reference application. No performance, availability or clinical accuracy claims are inferred from the diagram.
 
-### **Frontend Dependencies**
-- 🎭 framer-motion (Animations)
-- 🔘 lucide-react (Icons)
-- ⚛️ react, react-dom (Core UI)
-- 🚏 react-router-dom (Routing)
-- 🔔 react-toastify (Notifications)
-- 🎨 TailwindCSS (Styling framework)
+## Repository map
 
-### **Backend Dependencies**
-- 🧠 PyTorch, Torchvision (Deep Learning)
-- 🖼️ OpenCV, SciPy (Image Processing)
-- 🗄️ PostgreSQL (Database for reports & logs)
+- [Inference service](src/components/app.py)
+- [Upload and result flow](src/components/Diagnose.tsx)
+- [Report state](src/components/reportStore.ts)
+- [Classifier notebook](efficientnet.ipynb)
+- [Detector notebook](yolo.ipynb)
 
-### **Languages**
-- 🐍 Python, Flask (Backend, AI Model)
-- ⚛️ JavaScript (Frontend, API Logic)
-- 🖌️ HTML, CSS (Styling & Markup)
+## Credits
 
-
-
-### **AI Model**
-- 🧠 PyTorch-based Brain Tumor Classification Model
-
-### **Versions**
-- 🔷 React: `18.3.1`
-- ⚡ Vite: `5.4.2`
-- 📜 TypeScript: `5.5.3`
-- 🎨 TailwindCSS: `3.4.1`
-- 🛡️ ESLint: `9.9.1`
-
----
-
-## 🖼️ Screenshots 📸
-| Upload MRI Scan | AI Detection | Report Generation | Dashboard |
-|---|---|---|---|
-| ![Upload](https://via.placeholder.com/300x200.png?text=Upload) | ![Detection](https://via.placeholder.com/300x200.png?text=Detection) | ![Report](https://via.placeholder.com/300x200.png?text=Report) | ![Dashboard](https://via.placeholder.com/300x200.png?text=Dashboard) |
-
----
-
-## 📊 AI Model Performance 🎯
-🌟 Data Processing & Training 💡
-
-🔄 Data Preprocessing & Augmentation
-
-🖼️ Images were resized to 256x256.
-
-♻️ Applied 5 augmentations per image (rotation, flipping, contrast adjustments, etc.).
-
-🌟 Resulting dataset size increased 6x (1 original + 5 augmentations).
-
-🧠 Model & Training
-
-🎨 Used EfficientNet for classification.
-
-🧨 Loss function: CrossEntropyLoss.
-
-💡 Optimizer: Adam.
-
-⏳ Trained for multiple epochs, selecting the model with the best validation loss.
-
-🏆 Final Test Accuracy: 99.65%.
----
-
-## 🤝 Contributing 💡
-Contributions are welcome! Please follow these steps:
-1. **Fork the repository** 🍴
-2. **Create a new branch**: `git checkout -b feature-name`
-3. **Commit changes**: `git commit -m "Add feature"`
-4. **Push to GitHub**: `git push origin feature-name`
-5. **Create a Pull Request** 🚀
-
----
-
-## 🔒 Security & Compliance 🔐
-- ✅ HIPAA & GDPR compliance for medical data privacy.
-- 🔑 Secure authentication using Firebase & OAuth.
-- 🔐 Encrypted data storage with AES-256 encryption.
-
----
----
-
-## 🏆 Conclusion
-This model provides highly accurate brain tumor classification. The web application makes it easy for users to get an instant diagnosis. Further improvements could include 3D MRI analysis and multi-class localization.
-
----
-
-
-
-## 📜 License 📃
-MIT License 
-
----
-
+Project maintained by [Prince Raj](https://github.com/Rajprince15). Built with PyTorch/torchvision, Ultralytics YOLO, Flask, React, Vite and Zustand. Dataset and checkpoint availability/licensing must be checked separately.
