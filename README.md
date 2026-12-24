@@ -4,7 +4,9 @@ An MRI-image research web application using EfficientNet-B3 classification, YOLO
 
 ## Repository status
 
-This repository is a public source snapshot. The portfolio also describes a newer local version with additional classification-confidence fields and rejection checks. Those later checks are **not present in this repository's inspected `src/components/app.py`**. The diagram below describes this published version.
+This repository contains the updated React/TypeScript frontend, Flask inference API (`src/components/app.py`), and `requirements.txt`, including the classification-confidence and rejection checks. An earlier label mismatch in `should_reject_prediction` (`notumor` vs `notumour`) has been corrected and unit-tested against the four class labels.
+
+Compatible model weights are distributed separately through the [v1.0-models GitHub Release](https://github.com/Rajprince15/brain_tumor_project/releases/tag/v1.0-models) so that the Git repository stays lightweight (and because `best.pt` exceeds GitHub's 100 MB standard Git file limit).
 
 ## What it does
 
@@ -29,7 +31,7 @@ flowchart TD
   classifier["EfficientNet-B3<br/>Grayscale → 3 channels · resize<br/>Normalize → four class scores"]
   detector["YOLO detection<br/>Independent image inference<br/>Detection confidence + annotations"]
   cam["Grad-CAM<br/>Classifier feature gradients<br/>Activation overlay"]
-  gate["Response assembly<br/>Class label · YOLO confidence<br/>Base64 visualizations"]
+  gate["Response assembly<br/>Confidence / rejection checks<br/>Label · scores · encoded images"]
   report["Browser report workflow<br/>Zustand in-memory reports<br/>Result and overlay review"]
   ui --> api
   api --> classifier
@@ -71,9 +73,18 @@ npm run dev
 
 ### Inference service
 
-Create a Python virtual environment and install a compatible set of Flask, flask-cors, PyTorch, torchvision, Pillow, NumPy, OpenCV and ultralytics. This snapshot has no pinned backend requirements file, so there is no verified one-command Python environment reproduction.
+Create a Python virtual environment and install the dependencies listed in `requirements.txt`:
 
-Place the compatible `best_model.pth` and `best.pt` files in the model directory configured near the top of `src/components/app.py`. The model checkpoint architecture and class order must match the code. Do not substitute a random checkpoint.
+```bash
+pip install -r requirements.txt
+```
+
+Download both compatible model files from the [v1.0-models GitHub Release](https://github.com/Rajprince15/brain_tumor_project/releases/tag/v1.0-models) and place them in `src/components/models/`:
+
+- `src/components/models/best_model.pth` (EfficientNet-B3 classifier, ~43 MB)
+- `src/components/models/best.pt` (YOLO detector, ~137 MB)
+
+The checkpoint architecture and class order must match `src/components/app.py`. Do not substitute unrelated checkpoints.
 
 ```bash
 python src/components/app.py
@@ -81,7 +92,7 @@ python src/components/app.py
 
 The Flask development service listens on port 8080; `src/components/Diagnose.tsx` posts images to `http://localhost:8080/predict`. Use the URL printed by Vite for the frontend. CUDA is used when available, otherwise CPU.
 
-Frontend checks: `npm run build` and `npm run lint`. A complete inference check additionally requires the exact model weights and an appropriate non-sensitive test image.
+Frontend checks: `npm run build` and `npm run lint`. Rejection-logic unit checks pass for `notumour`, low classification confidence, low YOLO confidence, and accepted tumor predictions. Full end-to-end inference requires installing the Python packages and placing the released model weights.
 
 ## Limits and validation
 

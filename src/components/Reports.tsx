@@ -4,8 +4,6 @@ import { useReportStore } from '../components/reportStore';
 import { Download } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import roiOutputImage from "../components/roi_ouput/gradcam_output.png"; // Adjust path if needed
-import gradOutputImage from "../components/roi_ouput/output.png";
 
 const Reports = () => {
   const { reports } = useReportStore();
@@ -27,11 +25,26 @@ const Reports = () => {
       treatment: "Medication, surgery, or hormone therapy.",
       specialist: "Endocrinologist, Neurosurgeon"
     },
+    notumor: {
+      prevention: "Regular screenings and a balanced diet.",
+      treatment: "No immediate treatment, but follow-up recommended.",
+      specialist: "General Physician"
+    },
     notumour: {
       prevention: "Regular screenings and a balanced diet.",
       treatment: "No immediate treatment, but follow-up recommended.",
       specialist: "General Physician"
+    },
+    "invalid or uncertain image": {
+      prevention: "Upload a valid brain MRI scan for analysis.",
+      treatment: "No medical interpretation should be made from this upload.",
+      specialist: "Please consult a qualified medical professional."
     }
+  };
+
+  const getDiseaseDetail = (diagnosis?: string) => {
+    const key = diagnosis?.toLowerCase() || "invalid or uncertain image";
+    return diseaseDetails[key] || diseaseDetails["invalid or uncertain image"];
   };
 
   const downloadPDF = async (report) => {
@@ -57,6 +70,9 @@ const Reports = () => {
           <p className="text-gray-500 text-center">No reports available.</p>
         ) : (
           reports.map((report) => (
+            (() => {
+              const detail = getDiseaseDetail(report.diagnosis);
+              return (
             <motion.div
               key={report.id}
               className="border border-gray-200 rounded-lg p-6 mb-6 bg-white shadow-lg"
@@ -72,8 +88,8 @@ const Reports = () => {
                 {/* Image Display */}
                 <div className="flex justify-center my-4">
                   <img src={report.imageUrl} alt="Medical Scan" className="rounded-lg shadow-md w-72 border" />
-                  <img src={roiOutputImage} alt="ROI Scan" className="rounded-lg shadow-md w-72 border" />
-                  <img src={gradOutputImage} alt="ROI Scan" className="rounded-lg shadow-md w-72 border" />
+                  {report.gradcam && <img src={`data:image/png;base64,${report.gradcam}`} alt="Grad-CAM Scan" className="rounded-lg shadow-md w-72 border" />}
+                  {report.yolo && <img src={`data:image/png;base64,${report.yolo}`} alt="YOLO Detection Scan" className="rounded-lg shadow-md w-72 border" />}
                 </div>
 
                 {/* Report Details */}
@@ -86,10 +102,12 @@ const Reports = () => {
                 <div className="mt-4 p-4 border rounded-lg bg-gray-100">
                   <h4 className="text-lg font-bold text-gray-800">Findings:</h4>
                   <p><strong>Diagnosis:</strong> {report.diagnosis}</p>
-                  <p><strong>Probability:</strong> {report.confidence}</p>
-                  <p><strong>Prevention:</strong> {diseaseDetails[report.diagnosis.toLowerCase()]?.prevention || "N/A"}</p>
-                  <p><strong>Treatment:</strong> {diseaseDetails[report.diagnosis.toLowerCase()]?.treatment || "N/A"}</p>
-                  <p><strong>Specialist:</strong> {diseaseDetails[report.diagnosis.toLowerCase()]?.specialist || "N/A"}</p>
+                  <p><strong>Classification Confidence:</strong> {report.confidence}</p>
+                  {report.yoloConfidence && <p><strong>YOLO Detection Confidence:</strong> {report.yoloConfidence}</p>}
+                  {report.rejected && <p><strong>Reason:</strong> {report.rejectionReason}</p>}
+                  <p><strong>Prevention:</strong> {detail.prevention}</p>
+                  <p><strong>Treatment:</strong> {detail.treatment}</p>
+                  <p><strong>Specialist:</strong> {detail.specialist}</p>
                 </div>
 
                 <p className="text-center text-sm text-gray-500 mt-4">For inquiries and appointments, contact please visit our hospital or contact us at (123) 456-7890.</p>
@@ -102,6 +120,8 @@ const Reports = () => {
                 </button>
               </div>
             </motion.div>
+              );
+            })()
           ))
         )}
       </div>

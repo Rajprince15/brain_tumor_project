@@ -52,7 +52,11 @@ model = BrainTumorEfficientNet().to(device)
 model.load_state_dict(torch.load(BEST_MODEL_PATH, map_location=device))
 model.eval()
 
+# This order must match the class-index order used when best_model.pth was trained.
+# Changing this order changes the displayed diagnosis without changing the model.
 class_labels = ["glioma", "meningioma", "pituitary", "notumour"]
+CLASSIFICATION_CONFIDENCE_THRESHOLD = 0.70
+YOLO_TUMOR_CONFIDENCE_THRESHOLD = 0.25
 
 def preprocess_image(image):
     transform = transforms.Compose([
@@ -93,13 +97,23 @@ def predict_with_visualization_from_bytes(image_bytes):
     image_tensor = preprocess_image(image)
     with torch.no_grad():
         output = model(image_tensor)
-        predicted_class = torch.argmax(output, dim=1).item()
+        probabilities = torch.softmax(output, dim=1)
+        confidence, predicted_class = torch.max(probabilities, dim=1)
+        predicted_class = predicted_class.item()
+        confidence = confidence.item()
+        print({
+            "raw_class_index": predicted_class,
+            "class_probabilities": {
+                label: round(prob.item(), 4)
+                for label, prob in zip(class_labels, probabilities[0])
+            }
+        })
     heatmap = generate_gradcam(image_tensor, predicted_class)
     image_cv = np.array(image)
     image_cv = cv2.cvtColor(image_cv, cv2.COLOR_RGB2BGR)
     overlayed_image = overlay_heatmap(image_cv, heatmap)
     cv2.imwrite(GRADCAM_OUTPUT_PATH, overlayed_image)
-    return class_labels[predicted_class], GRADCAM_OUTPUT_PATH
+    return class_labels[predicted_class], confidence, GRADCAM_OUTPUT_PATH
 
 from ultralytics import YOLO
 
@@ -118,6 +132,15 @@ def run_yolo_inference_from_bytes(image_bytes):
     cv2.imwrite(YOLO_OUTPUT_PATH, image_cv2)
     return confidence_scores
 
+def should_reject_prediction(predicted_label, classification_confidence, yolo_confidence):
+    if classification_confidence < CLASSIFICATION_CONFIDENCE_THRESHOLD:
+        return True, "Low classification confidence"
+
+    if predicted_label != "notumour" and yolo_confidence < YOLO_TUMOR_CONFIDENCE_THRESHOLD:
+        return True, "No matching tumor region detected"
+
+    return False, ""
+
 @app.route('/predict', methods=['POST'])
 def predict():
     try:
@@ -129,12 +152,22 @@ def predict():
         file_bytes = file.read()
         
         print("Starting prediction...")
-        predicted_label, saved_image_path = predict_with_visualization_from_bytes(file_bytes)
-        print(f"Prediction: {predicted_label}")
+        predicted_label, classification_confidence, saved_image_path = predict_with_visualization_from_bytes(file_bytes)
+        print(f"Prediction: {predicted_label} ({classification_confidence:.4f})")
         
         confidence_values = run_yolo_inference_from_bytes(file_bytes)
-        confidence_str = str(confidence_values[0]) if confidence_values else "0.0"
-        print(f"Confidence: {confidence_str}")
+        yolo_confidence = max(confidence_values) if confidence_values else 0.0
+        rejected, rejection_reason = should_reject_prediction(
+            predicted_label,
+            classification_confidence,
+            yolo_confidence
+        )
+
+        diagnosis = "Invalid or uncertain image" if rejected else predicted_label
+        print(f"Classification confidence: {classification_confidence:.4f}")
+        print(f"YOLO confidence: {yolo_confidence:.4f}")
+        if rejected:
+            print(f"Rejected prediction: {rejection_reason}")
         
         # Convert original image to base64
         buffered = io.BytesIO()
@@ -161,13 +194,16 @@ def predict():
             print(f"Error reading YOLO: {e}")
         
         response = {
-            'diagnosis': predicted_label, 
-            'confidence': confidence_str, 
+            'diagnosis': diagnosis,
+            'confidence': f"{classification_confidence:.4f}",
+            'yoloConfidence': f"{yolo_confidence:.4f}",
+            'rejected': rejected,
+            'rejectionReason': rejection_reason,
             'image': img_base64,
             'gradcam': gradcam_base64,
             'yolo': yolo_base64
         }
-        print(f"Returning response with diagnosis: {predicted_label}")
+        print(f"Returning response with diagnosis: {diagnosis}")
         return jsonify(response)
     
     except Exception as e:

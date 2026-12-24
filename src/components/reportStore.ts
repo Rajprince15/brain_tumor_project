@@ -10,7 +10,12 @@ interface Report {
   diagnosis: string;
   status: 'pending' | 'completed';
   imageUrl?: string;
+  gradcam?: string;
+  yolo?: string;
   confidence?: string;
+  yoloConfidence?: string;
+  rejected?: boolean;
+  rejectionReason?: string;
 }
 
 interface ReportStore {

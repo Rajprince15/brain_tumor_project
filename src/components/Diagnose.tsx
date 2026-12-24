@@ -67,15 +67,22 @@ function Diagnose() {
           date: new Date().toISOString().split('T')[0],
           diagnosis: data.diagnosis,
           confidence: data.confidence,
+          yoloConfidence: data.yoloConfidence,
+          rejected: data.rejected,
+          rejectionReason: data.rejectionReason,
           status: 'pending',
           imageUrl: imageUrl,  // Store image URL
+          gradcam: data.gradcam,
+          yolo: data.yolo,
         });
 
         navigate('/reports');
       } else {
+        console.error('Analysis failed:', data);
         toast.error(data.error || 'Analysis failed');
       }
     } catch (error) {
+      console.error('Error analyzing image:', error);
       toast.error('Error analyzing image');
     } finally {
       setIsAnalyzing(false);
